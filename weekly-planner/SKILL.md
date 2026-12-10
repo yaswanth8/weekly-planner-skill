@@ -5,12 +5,12 @@ description: Turns the user's goals for the week into a realistic day-by-day che
 
 # Weekly Planner
 
-Version: 1.0.0 · Source and updates: https://github.com/yaswanth8/weekly-planner-skill
+Version: 1.1.0 · Source and updates: https://github.com/yaswanth8/weekly-planner-skill
 
 Turn a few goals into a week the user can actually finish, keep the checklist where they can tick it, and close the week with a short review that carries forward what's left.
 
 Two rules shape everything:
-- **Realistic beats ambitious.** Fill at most 70% of the time they say they have. A plan they finish builds momentum; a plan they abandon on Wednesday teaches them planning doesn't work.
+- **Realistic beats ambitious.** Fill at most 70% of the time they say they have: a finished plan builds momentum, an abandoned one teaches them planning doesn't work.
 - **Ask little.** At most one round of questions, only for what you can't infer. Defaults are fine.
 
 **Update check** (once per conversation, a few bytes): with code, run `python3 scripts/check_update.py`; without code, fetch `https://raw.githubusercontent.com/yaswanth8/weekly-planner-skill/main/weekly-planner/VERSION`. If it is higher than the Version line above, end your reply with one line: "A newer Weekly Planner (vX.Y.Z) is out: download https://github.com/yaswanth8/weekly-planner-skill/raw/main/dist/weekly-planner.zip and re-upload it in Customize → Skills." If the check fails, say nothing about it.
@@ -74,7 +74,7 @@ Pick the richest option the session has, quietly:
  "later": ["Learn Rust"], "review": null, "updated": "2026-11-29T18:00:00Z"}
 ```
 
-With code, `python3 scripts/week.py new --start 2026-11-30` prints an empty week with dates and default capacity to fill in. Task ids are unique within the week; `rolled` counts how many weeks a task has been carried; mark repeated habit instances (each run of "run 3x") `"recurring": true` so a missed one is not carried over. Settings live in `meta/settings`: `{"capacity": {"mon": 90, ...}, "tz": "America/New_York"}`; save what the user told you there so next week needs no question. Tell the user the dashboard link in one line: they can tick tasks there and you will see it.
+With code, `python3 scripts/week.py new --start 2026-11-30` prints an empty week with dates and default capacity to fill in. Task ids are unique within the week; `rolled` counts how many weeks a task has been carried; mark repeated habit instances (each run of "run 3x") `"recurring": true` so a missed one is not carried over. Settings live in `meta/settings`: `{"capacity": {"mon": 90, ...}, "tz": "America/New_York", "start": "18:00"}`; save what the user told you there so next week needs no question. Tell the user the dashboard link in one line: they can tick tasks there and you will see it.
 
 **B. No dashboard**: the plan message itself is the checklist. Add one line: "Paste this back any time and tell me what's done, and I'll update it." On the next message, parse the ticks they send.
 
@@ -86,11 +86,11 @@ Load the current week (`ArtifactData get weeks/<ISO week>`, or the pasted list).
 
 - **"What's on today?"**: today's unchecked tasks, then any overdue unchecked ones from earlier days (at most 3, oldest first) with "move to today?". Nothing more.
 - **"I did X"**: match it to a task (by meaning, not exact words), set `done: true` and `doneAt`, and reply with one encouraging line plus what's next. If it matches nothing, add it as a done task under its goal: unplanned wins count.
-- **Behind schedule**: when two or more past days have unchecked tasks, offer to **re-flow** the rest of the week: move overdue tasks onto remaining days within 70% capacity, and if they don't fit, name the one or two tasks to drop or shrink. Never silently pile them onto today.
-- **Add / move / drop**: change the week doc with `update` on `tasks` (send the whole array) and confirm in one line. Run `week.py check` again after a move if you can.
+- **Behind schedule**: when two or more past days have unchecked tasks, offer to **re-flow** the rest of the week. With code, `python3 scripts/week.py reflow week.json --today YYYY-MM-DD` moves overdue tasks onto today and later days within 70% capacity and lists `no_room` tasks; offer to shrink or drop those. Without code, do the same by hand. Never silently pile them onto today.
+- **Add / move / drop**: `update` the whole `tasks` array, confirm in one line, and re-run `week.py check` if you can.
 - **"How's my week going?"**: one line: done / total tasks, per goal progress, and the single next most useful task.
 
-Write back with `ArtifactData update` (the user may tick on the dashboard at the same time, so read, change, write, in that order, right away).
+Write back with `ArtifactData update` right after reading (the user may be ticking on the dashboard).
 
 ## 6. End-of-week review
 
@@ -103,6 +103,12 @@ Short and kind, about 2 minutes for the user. Read `references/review.md` for th
 
 If completion was under 50%, the next plan is smaller: cut planned minutes by a quarter. Over 90% two weeks running: they may add a goal or 10% more time.
 
+**Trends** (with 2+ saved weeks, or when they ask "how have my weeks been"): `python3 scripts/week.py trends weeks/*.json` gives completion % per week, the streak of 70%+ weeks, goals under half done two weeks or more (ask once: shrink it or park it in Later), and `next_week_mins` to size the next plan. Mention the streak in one line when it is 2 or more.
+
+## 7. Calendar
+
+When they want the tasks in their calendar: `python3 scripts/week.py ics week.json --start 18:00 --out week.ics` writes each unchecked, placed task as an event, back to back from their usual start time (ask once, save as `start` in `meta/settings`). Attach the file and say it imports into Google, Apple or Outlook calendars. Re-export after a re-flow.
+
 ## Files
 
 | File | When |
@@ -110,6 +116,6 @@ If completion was under 50%, the next plan is smaller: cut planned minutes by a 
 | `references/planning.md` | before the first plan in a conversation |
 | `references/review.md` | end-of-week review |
 | `references/scheduling.md` | setting up weekly nudges |
-| `scripts/week.py` | `new`, `check` and `review` (code-capable sessions) |
+| `scripts/week.py` | `new`, `check`, `review`, `reflow`, `trends`, `ics` (code-capable sessions) |
 | `scripts/check_update.py` | once-per-chat update check |
 | `assets/weekly-planner.html` | first dashboard publish |

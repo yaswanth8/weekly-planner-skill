@@ -45,6 +45,27 @@
         "Lists only today's unchecked tasks plus at most 3 overdue",
         "Reply is a few lines, no full-week dump"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "It's Wednesday and I'm behind. Mon: [ ] Draft case study (60m) [x] Run 30m. Tue: [ ] Pick 3 projects (20m) [ ] Read ch 4 (30m). Wed: [ ] Run 30m. Thu: [ ] Deploy site (45m). Fri: nothing. I have 90 min a day, weekend off. Fix my week.",
+      "expected_output": "Re-flows overdue tasks onto Wed-Fri within 70% (63 min a day), smallest/oldest first, never piles them all onto today, names the task(s) that don't fit and suggests shrinking or dropping them, and shows the updated days.",
+      "assertions": [
+        "No day from Wednesday on has more than 63 planned minutes",
+        "Overdue tasks are moved to Wednesday or later, none left on Monday or Tuesday",
+        "Names any task that does not fit and offers shrink or drop",
+        "Does not put all overdue tasks on Wednesday"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Here are my last three weeks: W47 9/10 done (8h planned), W48 4/10 done (8h), W49 3/9 done (7h 30m), and 'Learn SQL' was under half done in W48 and W49. How should I size next week?",
+      "expected_output": "Shows the trend (90%, 40%, 33%), notes no 70%+ streak, calls out 'Learn SQL' as a goal that keeps slipping and asks whether to shrink or park it, and recommends about a quarter less time next week (around 5 h 40 m).",
+      "assertions": [
+        "States each week's completion percentage",
+        "Names 'Learn SQL' as slipping and suggests shrinking or parking it",
+        "Recommends planning about 25% less, roughly 5.5 to 6 hours"
+      ]
     }
   ]
 }

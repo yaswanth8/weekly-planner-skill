@@ -1,6 +1,6 @@
 # Weekly planner: a Claude skill
 
-Version 1.0.0 · [Changelog](CHANGELOG.md)
+Version 1.1.0 · [Changelog](CHANGELOG.md)
 
 Tell Claude what you want to get done this week. It turns your goals into a realistic day-by-day checklist sized to the time you actually have, keeps it on a dashboard you can tick, and closes the week with a two-minute review that carries forward what's left.
 
@@ -30,6 +30,7 @@ Fri (light: 30 min) - [ ] Read ch. 15–16 (30m)
 - **A dashboard you can tick.** On plans with artifacts, your week lives on a private **Weekly Planner** page: goals with progress bars, seven day cards, today highlighted. Tick, add or remove tasks there and Claude sees it.
 - **Day to day.** "What's on today?", "I did X", "move Thursday's task", and if the week slips, it re-flows what's left instead of piling it all on today.
 - **End-of-week review.** Numbers and wins first, three short questions, then unfinished tasks roll into next week. A task that has slipped twice gets a choice: shrink it, do it first, or drop it. Next week is sized from how this one went.
+- **Trends and calendar.** See completion across weeks, your 70%+ streak and goals that keep slipping, with next week sized for you; export the week's tasks as an .ics file for Google, Apple or Outlook calendars.
 - **Works on every Claude plan.** Without artifacts the plan is a checklist you paste back; without code Claude does the sums by hand.
 
 ## Install
@@ -46,7 +47,7 @@ Fri (light: 30 min) - [ ] Read ch. 15–16 (30m)
 weekly-planner/
 ├── SKILL.md                      the workflow: questions, planning, saving, check-ins, review
 ├── assets/weekly-planner.html    the dashboard (an artifact with a small database)
-├── scripts/week.py               new week skeleton, plan check (capacity, sizing), week review stats
+├── scripts/week.py               new week, plan check, review, re-flow, multi-week trends, calendar (.ics) export
 ├── scripts/check_update.py       tells you when a newer version is on GitHub
 ├── VERSION                       the installed version
 └── references/

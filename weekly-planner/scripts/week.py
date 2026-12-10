@@ -12,6 +12,14 @@ Usage:
       too-many-a-day and goal-without-task problems. Exit 0 always; read "ok".
   python3 week.py review week.json
       Done/total, per goal, per day, the unfinished list and rollover advice.
+  python3 week.py reflow week.json [--today 2026-12-02] [--ratio 0.7]
+      Moves unchecked tasks from past days onto today and later days within ratio x capacity
+      (oldest and smallest first). Prints the new tasks array, "moved" and "no_room" (shrink or drop).
+  python3 week.py trends w1.json w2.json ... 
+      Completion % per week, average, streak of weeks at 70%+, goals that keep slipping, and the
+      size to plan next week (planned minutes x 0.75 under 50%, x 1.1 after two weeks over 90%).
+  python3 week.py ics week.json [--start 07:00] [--out week.ics]
+      Calendar file: each placed, unchecked task as an event that day, back to back from --start.
 
 All output is JSON on stdout. Standard library only.
 """
@@ -165,6 +173,103 @@ def cmd_review(a):
                       "advice": advice}, indent=2))
 
 
+def cmd_reflow(a):
+    week = load(a.week)
+    today = a.today or dt.date.today().isoformat()
+    tasks = [dict(t) for t in week.get("tasks") or []]
+    capacity = week.get("capacity") or {}
+    future = [d for d in sorted(capacity) if d >= today and capacity[d] > 0]
+    load_ = {d: sum(t.get("mins") or 0 for t in tasks if t.get("day") == d and not t.get("done")) for d in future}
+    count = {d: sum(1 for t in tasks if t.get("day") == d) for d in future}
+    late = [t for t in tasks if not t.get("done") and t.get("day") and t["day"] < today]
+    late.sort(key=lambda t: (t["day"], t.get("mins") or 0))
+    moved, no_room = [], []
+    for t in late:
+        mins = t.get("mins") or 0
+        spot = next((d for d in future if load_[d] + mins <= int(capacity[d] * a.ratio) and count[d] < MAX_PER_DAY), None)
+        if spot is None:
+            no_room.append({"id": t.get("id"), "text": t.get("text"), "mins": mins,
+                            "action": "shrink to 15-30 min or drop"})
+            continue
+        moved.append({"id": t.get("id"), "from": t["day"], "to": spot})
+        t["day"] = spot
+        load_[spot] += mins
+        count[spot] += 1
+    print(json.dumps({"today": today, "moved": moved, "no_room": no_room,
+                      "days": {d: {"planned": load_[d], "limit": int(capacity[d] * a.ratio)} for d in future},
+                      "tasks": tasks}, indent=2))
+
+
+def cmd_trends(a):
+    weeks = sorted((load(p) for p in a.weeks), key=lambda w: w.get("start") or "")
+    rows, slipping = [], {}
+    for w in weeks:
+        tasks = w.get("tasks") or []
+        done = sum(1 for t in tasks if t.get("done"))
+        mins = sum(t.get("mins") or 0 for t in tasks)
+        rows.append({"week": w.get("week"), "done": done, "total": len(tasks),
+                     "pct": round(100 * done / len(tasks)) if tasks else 0, "planned_mins": mins})
+        titles = {g.get("id"): g.get("title") for g in w.get("goals") or []}
+        for gid, title in titles.items():
+            gt = [t for t in tasks if t.get("goal") == gid]
+            if gt and sum(1 for t in gt if t.get("done")) / len(gt) < 0.5:
+                slipping[title] = slipping.get(title, 0) + 1
+    pcts = [r["pct"] for r in rows if r["total"]]
+    streak = 0
+    for r in reversed(rows):
+        if r["total"] and r["pct"] >= 70:
+            streak += 1
+        else:
+            break
+    last = rows[-1] if rows else None
+    advice, size = "Not enough weeks yet.", None
+    if last and last["total"]:
+        size = last["planned_mins"]
+        if last["pct"] < 50:
+            size, advice = round(size * 0.75), "Last week was under half done: plan about a quarter less."
+        elif len(pcts) >= 2 and pcts[-1] > 90 and pcts[-2] > 90:
+            size, advice = round(size * 1.1), "Two weeks over 90%: room for 10% more or one more goal."
+        else:
+            advice = "Keep the same size."
+    print(json.dumps({"weeks": rows, "avg_pct": round(sum(pcts) / len(pcts)) if pcts else None,
+                      "streak": streak, "slipping_goals": sorted(k for k, v in slipping.items() if v >= 2),
+                      "next_week_mins": size, "advice": advice}, indent=2))
+
+
+def ics_text(s):
+    return str(s).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def cmd_ics(a):
+    week = load(a.week)
+    h, m = (int(x) for x in a.start.split(":"))
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    goals = {g.get("id"): g.get("title") for g in week.get("goals") or []}
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//weekly-planner-skill//EN", "CALSCALE:GREGORIAN"]
+    clock = {}
+    for t in week.get("tasks") or []:
+        if t.get("done") or not t.get("day"):
+            continue
+        day = dt.date.fromisoformat(t["day"])
+        begin = clock.get(t["day"], dt.datetime.combine(day, dt.time(h, m)))
+        end = begin + dt.timedelta(minutes=int(t.get("mins") or 30))
+        clock[t["day"]] = end
+        lines += ["BEGIN:VEVENT", f"UID:{week.get('week')}-{t.get('id')}@weekly-planner", f"DTSTAMP:{stamp}",
+                  f"DTSTART:{begin:%Y%m%dT%H%M%S}", f"DTEND:{end:%Y%m%dT%H%M%S}",
+                  f"SUMMARY:{ics_text(t.get('text') or '')}"]
+        if goals.get(t.get("goal")):
+            lines.append(f"DESCRIPTION:{ics_text('Goal: ' + goals[t['goal']])}")
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    out = "\r\n".join(lines) + "\r\n"
+    if a.out:
+        with open(a.out, "w", encoding="utf-8", newline="") as f:
+            f.write(out)
+        print(json.dumps({"written": a.out, "events": lines.count("BEGIN:VEVENT")}))
+    else:
+        sys.stdout.write(out)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -177,9 +282,20 @@ def main():
     c.add_argument("--ratio", type=float, default=0.7)
     r = sub.add_parser("review")
     r.add_argument("week")
+    f = sub.add_parser("reflow")
+    f.add_argument("week")
+    f.add_argument("--today")
+    f.add_argument("--ratio", type=float, default=0.7)
+    t = sub.add_parser("trends")
+    t.add_argument("weeks", nargs="+")
+    i = sub.add_parser("ics")
+    i.add_argument("week")
+    i.add_argument("--start", default="07:00")
+    i.add_argument("--out")
     a = p.parse_args()
     try:
-        {"new": cmd_new, "check": cmd_check, "review": cmd_review}[a.cmd](a)
+        {"new": cmd_new, "check": cmd_check, "review": cmd_review, "reflow": cmd_reflow,
+         "trends": cmd_trends, "ics": cmd_ics}[a.cmd](a)
     except (OSError, ValueError) as e:
         print(json.dumps({"error": str(e)}))
         sys.exit(1)
