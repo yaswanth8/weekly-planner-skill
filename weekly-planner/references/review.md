@@ -16,6 +16,8 @@ Best day: Tuesday (3/3). Thursday slipped (0/2).
 
 Frame misses as information about the plan, never about the person: "Thursday had more than fit" rather than "you didn't do Thursday".
 
+Then one line on habits if any (`week.py habits`): "Run 2 of 3, reading 6-day streak." If they journal, one line from `journal-stats` only when a pattern shows.
+
 ## 2. Three questions, one message
 
 1. What went well, or what are you glad you did?

@@ -1,11 +1,11 @@
 ---
 name: weekly-planner
-description: Turns the user's goals for the week into a realistic day-by-day checklist sized to the time they actually have, tracks what gets done on a private Weekly Planner dashboard, and runs a short end-of-week review that rolls unfinished tasks into next week. Use whenever the user wants to plan their week, set weekly goals, make a weekly to-do list or schedule, check off or update this week's tasks, asks "what should I do today", "how's my week going", wants a weekly review or retro, or wants to carry over what didn't get done, even if they never say "weekly planner". Not for one-off reminders, calendar booking or long-term (quarterly, yearly) planning.
+description: Turns the user's goals for the week into a realistic day-by-day checklist sized to the time they actually have, tracks what gets done on a private Weekly Planner dashboard, runs a short end-of-week review that rolls unfinished tasks into next week, coaches habits (streaks, targets, start smaller or level up) and gives daily journal prompts with mood tracking. Use whenever the user wants to plan their week, set weekly goals, make a weekly to-do list or schedule, check off or update this week's tasks, asks "what should I do today", "how's my week going", wants a weekly review or retro, wants to carry over what didn't get done, wants to build or track a habit ("run 3 times a week", "I read today"), or wants a journal prompt or to journal, even if they never say "weekly planner". Not for one-off reminders, calendar booking or long-term (quarterly, yearly) planning.
 ---
 
 # Weekly Planner
 
-Version: 1.1.0 · Source and updates: https://github.com/yaswanth8/weekly-planner-skill
+Version: 1.2.0 · Source and updates: https://github.com/yaswanth8/weekly-planner-skill
 
 Turn a few goals into a week the user can actually finish, keep the checklist where they can tick it, and close the week with a short review that carries forward what's left.
 
@@ -26,6 +26,8 @@ Decide without asking:
 - **Today / check-in**: "what's on today", "I finished X", "mark Y done", "how's my week going". Section 5.
 - **Review**: "review my week", "weekly retro", "what didn't I finish", or it's Friday evening to Sunday and they ask about the week. Section 6, which also plans next week.
 - **Change**: add, move, drop or swap a task or goal. Section 5.
+- **Habits**: "I want to read every day", "I ran today", "how are my habits?". Section 8.
+- **Journal**: "journal prompt", "let's journal", "evening reflection". Section 8.
 
 Which week: from Monday to Sunday. Planning on Friday to Sunday means next week unless they say "this week"; planning mid-week covers the days left (today included), never past days.
 
@@ -109,6 +111,12 @@ If completion was under 50%, the next plan is smaller: cut planned minutes by a 
 
 When they want the tasks in their calendar: `python3 scripts/week.py ics week.json --start 18:00 --out week.ics` writes each unchecked, placed task as an event, back to back from their usual start time (ask once, save as `start` in `meta/settings`). Attach the file and say it imports into Google, Apple or Outlook calendars. Re-export after a re-flow.
 
+## 8. Habits and journal
+
+Read `references/coach.md` first. In short:
+- **Habits** live in `habits/<id>` (`name`, `per` day or week, `times`, `cue`, `tiny`, `log` of dates); the dashboard has a Done today button. `python3 scripts/week.py habits habits.json` gives this week vs target, streak, 4-week rate, a flag ("don't miss twice") and one coaching move: under 50% for two weeks means start smaller (the tiny version, tied to the cue), 90%+ for three weeks means keep it or level up a little. At most 2 new habits at a time. Include habits in the weekly review in one line.
+- **Journal**: `python3 scripts/week.py journal [--when morning] --week week.json --habits habits.json` gives 3 prompts for today; ask them in one message with optional mood and energy (1-5), save to `journal/<date>`, and never analyse or quote entries elsewhere. `journal-stats` shows streak and mood by week and weekday for the review.
+
 ## Files
 
 | File | When |
@@ -116,6 +124,7 @@ When they want the tasks in their calendar: `python3 scripts/week.py ics week.js
 | `references/planning.md` | before the first plan in a conversation |
 | `references/review.md` | end-of-week review |
 | `references/scheduling.md` | setting up weekly nudges |
-| `scripts/week.py` | `new`, `check`, `review`, `reflow`, `trends`, `ics` (code-capable sessions) |
+| `references/coach.md` | habits, longer goals, journal prompts |
+| `scripts/week.py` | `new`, `check`, `review`, `reflow`, `trends`, `ics`, `habits`, `journal`, `journal-stats` |
 | `scripts/check_update.py` | once-per-chat update check |
 | `assets/weekly-planner.html` | first dashboard publish |

@@ -84,6 +84,11 @@ input[type=text], input[type=number], select { font: inherit; font-size: 0.85rem
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 0.85rem }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
 @media (max-width: 560px) { h1 { font-size: 1.6rem } .days { grid-template-columns: 1fr } }
+.habits { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.habit { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between }
+.habit .dots { display: flex; gap: 4px } .habit .dots i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line); display: inline-block }
+.habit .dots i.on { background: var(--accent); border-color: var(--accent) } .habit .dots i.today { outline: 2px solid var(--accent); outline-offset: 1px }
+.habit small { color: var(--muted) } .habit > div { flex: 1 1 200px }
 </style>
 
 <main>
@@ -116,6 +121,11 @@ input[type=text], input[type=number], select { font: inherit; font-size: 0.85rem
     <p><strong>No week planned yet.</strong></p>
     <p>Tell Claude your goals, for example <code>plan my week: ship my portfolio, run 3 times, finish my book. About 90 minutes a day.</code></p>
   </div>
+
+  <section class="panel" id="habits-panel" hidden aria-labelledby="h-habits">
+    <h2 id="h-habits">Habits this week</h2>
+    <ul class="habits" id="habits"></ul>
+  </section>
 
   <section id="week" hidden style="display:grid;gap:24px">
     <section aria-labelledby="h-goals" style="display:grid;gap:10px">
@@ -153,7 +163,31 @@ input[type=text], input[type=number], select { font: inherit; font-size: 0.85rem
   const fmtDate = (s) => { try { return parse(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) } catch { return s } };
   const today = ymd(new Date());
 
-  let db = null, canWrite = false, weeks = [], current = null, writing = false;
+  let db = null, canWrite = false, weeks = [], current = null, writing = false, habits = [];
+
+  // Habits (habits/<id>: name, per day|week, times, log of dates). Same counting as week.py habits.
+  function renderHabits() {
+    const list = habits.filter(h => h && h.name && !h.archived);
+    $('habits-panel').hidden = !list.length;
+    const mon = new Date(); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    const days = [...Array(7)].map((_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return ymd(d) });
+    $('habits').replaceChildren(...list.map(h => {
+      const log = new Set((h.log || []).map(x => String(x).slice(0, 10)));
+      const daily = String(h.per || 'week').startsWith('d'), target = daily ? 7 : (+h.times || 3);
+      const n = days.filter(d => log.has(d)).length, li = el('li', 'habit');
+      const who = el('div'); who.append(el('strong', null, h.name + ' '), el('small', null, `${n} of ${target} this week`));
+      const dots = el('span', 'dots'); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `${h.name}: done on ${n} days this week`);
+      days.forEach(d => dots.append(el('i', (log.has(d) ? 'on' : '') + (d === today ? ' today' : ''))));
+      li.append(who, dots);
+      if (canWrite) {
+        const b = el('button', null, log.has(today) ? 'Undo today' : 'Done today'); b.type = 'button';
+        b.onclick = async () => { const next = log.has(today) ? [...log].filter(d => d !== today) : [...log, today].sort();
+          try { await db.doc('habits/' + h.id).update({ log: next.slice(-400), updated: new Date().toISOString() }); toast(log.has(today) ? 'Unmarked' : `${h.name}: done`) } catch { toast('Could not save. Try again.') } };
+        li.append(b);
+      }
+      return li;
+    }));
+  }
 
   function weekDates(w) {
     const out = []; const start = parse(w.start || today); const mon = new Date(start); mon.setDate(start.getDate() - ((start.getDay() + 6) % 7));
@@ -320,6 +354,7 @@ input[type=text], input[type=number], select { font: inherit; font-size: 0.85rem
       }
       render();
     }, () => { clearTimeout(timer); status('The planner stopped updating. Reload the page to reconnect.') });
+    db.collection('habits').onSnapshot((snap) => { habits = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderHabits() }, () => {});
   })();
 })();
 </script>

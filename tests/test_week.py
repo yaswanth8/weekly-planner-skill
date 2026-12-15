@@ -84,5 +84,45 @@ class WeekTest(unittest.TestCase):
         self.assertIn("\r\n", text)
 
 
+class HabitsJournalTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_habit_coach(self):
+        habits = [{"id": "run", "name": "Run", "per": "week", "times": 3, "tiny": "walk 5 min", "started": "2026-11-01",
+                   "log": ["2026-11-03", "2026-11-17", "2026-12-01"]},
+                  {"id": "read", "name": "Read", "per": "day", "started": "2026-11-25",
+                   "log": ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01"]},
+                  {"id": "med", "name": "Meditate", "per": "week", "times": 2, "started": "2026-11-01",
+                   "log": [f"2026-11-{d:02d}" for d in (2, 4, 9, 11, 16, 18, 23, 25)] + ["2026-12-01", "2026-12-02"]}]
+        r = json.loads(run("habits", write(self.d, "h.json", habits), "--today", "2026-12-03"))
+        h = {x["id"]: x for x in r["habits"]}
+        self.assertEqual((h["run"]["thisWeek"], h["run"]["rate4w"]), (1, 17))
+        self.assertIn("start smaller", h["run"]["coach"])
+        self.assertIn("walk 5 min", h["run"]["coach"])
+        self.assertIn("don't miss twice", h["read"]["flag"])
+        self.assertEqual(h["read"]["streak"], 0)
+        self.assertEqual((h["med"]["streak"], h["med"]["rate4w"]), (5, 100))
+        self.assertIn("level up", h["med"]["coach"])
+        self.assertEqual(r["best_streak"]["name"], "Meditate")
+
+    def test_journal_prompts_and_stats(self):
+        week = {"tasks": [{"id": "t1", "day": "2026-12-02", "text": "Draft the intro", "done": False}]}
+        j = json.loads(run("journal", "--today", "2026-12-02", "--week", write(self.d, "w.json", week)))
+        self.assertEqual(len(set(j["prompts"])), 3)
+        self.assertTrue(any("Draft the intro" in p for p in j["prompts"]))
+        mon = json.loads(run("journal", "--today", "2026-11-30", "--when", "morning"))
+        self.assertIn("this week", mon["prompts"][0])
+        entries = [{"date": f"2026-12-0{d}", "mood": m} for d, m in ((1, 4), (2, 2), (3, 4), (4, 5))]
+        st = json.loads(run("journal-stats", write(self.d, "j.json", entries), "--today", "2026-12-04"))
+        self.assertEqual((st["entries"], st["streak"]), (4, 4))
+        self.assertEqual(st["lowest_weekday"], "wed")
+        self.assertEqual(st["low_days"][0]["date"], "2026-12-02")
+
+
 if __name__ == "__main__":
     unittest.main()

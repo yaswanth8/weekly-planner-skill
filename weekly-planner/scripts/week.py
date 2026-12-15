@@ -20,12 +20,23 @@ Usage:
       size to plan next week (planned minutes x 0.75 under 50%, x 1.1 after two weeks over 90%).
   python3 week.py ics week.json [--start 07:00] [--out week.ics]
       Calendar file: each placed, unchecked task as an event that day, back to back from --start.
+  python3 week.py habits habits.json [--today 2026-12-02]
+      Habit coach: per habit this week's count vs target, streak, last-4-weeks rate, "don't miss twice"
+      and at-risk flags, and a coaching move (start smaller, keep going, level up).
+      habits.json: a list (or {"<id>": {...}}) of {"id", "name", "per": "day"|"week", "times": 3,
+      "tiny": "2-minute version", "cue": "after coffee", "log": ["2026-12-01", ...], "started": "..."}
+  python3 week.py journal [--today 2026-12-02] [--when morning|evening] [--week week.json] [--habits habits.json]
+      Three prompts for today's journal entry, picked by weekday and context (today's tasks, a missed habit).
+  python3 week.py journal-stats entries.json [--today 2026-12-06]
+      Entries ({"date", "mood" 1-5, "energy" 1-5, "answers": [...]}) over the last 4 weeks: writing streak,
+      mood and energy by week and by weekday, and the lowest-mood days.
 
 All output is JSON on stdout. Standard library only.
 """
 import argparse
 import datetime as dt
 import json
+import re
 import sys
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -236,6 +247,159 @@ def cmd_trends(a):
                       "next_week_mins": size, "advice": advice}, indent=2))
 
 
+# ---------- habits ----------
+
+def as_list(data):
+    if isinstance(data, dict):
+        if "docs" in data:
+            return [dict(d.get("data", {}), id=d.get("id")) for d in data["docs"]]
+        return [dict(v, id=v.get("id", k)) for k, v in data.items() if isinstance(v, dict)]
+    return list(data or [])
+
+
+def habit_status(h, today):
+    days = sorted({str(x)[:10] for x in h.get("log") or []})
+    logged = {dt.date.fromisoformat(x) for x in days if len(x) == 10}
+    per = "day" if str(h.get("per", "week")).startswith("d") else "week"
+    times = int(h.get("times") or (7 if per == "day" else 3))
+    monday, sunday = week_bounds(today)
+    this_week = sum(1 for d in logged if monday <= d <= today)
+    left_days = (sunday - today).days + (0 if today in logged else 1)
+    target = times if per == "week" else 7
+    # last 4 full weeks: share of the target met
+    rates = []
+    for k in range(1, 5):
+        m = monday - dt.timedelta(days=7 * k)
+        got = sum(1 for d in logged if m <= d <= m + dt.timedelta(days=6))
+        rates.append(min(1.0, got / target))
+    started = dt.date.fromisoformat(str(h["started"])[:10]) if h.get("started") else (min(logged) if logged else today)
+    weeks_known = max(0, min(4, (monday - week_bounds(started)[0]).days // 7))
+    rate = round(100 * sum(rates[:weeks_known]) / weeks_known) if weeks_known else None
+    if per == "day":
+        streak, d = 0, today if today in logged else today - dt.timedelta(days=1)
+        while d in logged:
+            streak += 1
+            d -= dt.timedelta(days=1)
+    else:
+        streak, m = 0, monday - dt.timedelta(days=7)
+        while sum(1 for d in logged if m <= d <= m + dt.timedelta(days=6)) >= times:
+            streak += 1
+            m -= dt.timedelta(days=7)
+        if this_week >= times:
+            streak += 1
+    row = {"id": h.get("id"), "name": h.get("name"), "per": per, "target": target, "thisWeek": this_week,
+           "doneToday": today in logged, "streak": streak, "rate4w": rate, "unit": "days" if per == "day" else "weeks"}
+    yday = today - dt.timedelta(days=1)
+    if per == "day" and yday >= started and yday not in logged and today not in logged:
+        row["flag"] = "don't miss twice: do the tiny version today"
+    elif per == "week" and this_week < times and times - this_week > left_days:
+        row["flag"] = f"can't reach {times} this week; do what fits and don't make it up with a double session"
+    elif per == "week" and this_week < times and times - this_week == left_days:
+        row["flag"] = f"needs every day left this week ({left_days})"
+    if rate is None:
+        row["coach"] = "new habit: aim for showing up, not for size"
+    elif rate < 50 and weeks_known >= 2:
+        row["coach"] = "start smaller: " + (f"the tiny version ({h['tiny']})" if h.get("tiny") else "cut it to a 2-minute version") + \
+            ((f" {h['cue']}" if re.match(r"(after|before|when|right|as soon)\b", str(h['cue']), re.I) else f" right after {h['cue']}")
+             if h.get("cue") else ", tied to something you already do every day")
+    elif rate >= 90 and weeks_known >= 3:
+        row["coach"] = "solid for 3+ weeks: keep it, or level up a little (one more time a week or a few more minutes)"
+    else:
+        row["coach"] = "keep going"
+    return row
+
+
+def cmd_habits(a):
+    today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
+    rows = [habit_status(h, today) for h in as_list(load(a.habits)) if h.get("name") and not h.get("archived")]
+    best = max(rows, key=lambda r: r["streak"], default=None)
+    print(json.dumps({"today": today.isoformat(), "habits": rows,
+                      "todo_today": [r["name"] for r in rows if not r["doneToday"] and (r["per"] == "day" or r["thisWeek"] < r["target"])],
+                      "best_streak": {"name": best["name"], "streak": best["streak"], "unit": best["unit"]} if best and best["streak"] else None},
+                     indent=2))
+
+
+# ---------- journal ----------
+
+PROMPTS = {
+    "morning": ["What would make today a good day, in one sentence?", "What's the one task that matters most today, and when will you do it?",
+                "What might get in the way today, and what will you do if it does?"],
+    "reflect": ["What went well today, and why?", "What drained your energy today?", "What did you learn or notice today?",
+                "What are you grateful for today?", "What would you do differently if you could replay today?",
+                "Who helped you today, or whom did you help?", "What are you avoiding, and what's the smallest step on it?"],
+    "monday": ["What would make this week a win, looking back on Sunday?"],
+    "friday": ["What are you proud of this week?", "What do you want to stop carrying into next week?"],
+    "weekend": ["How did you rest this week, and was it enough?", "What do you want more of next week?"],
+}
+
+
+def cmd_journal(a):
+    today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
+    seed = today.toordinal()
+    wd = today.weekday()
+    prompts = []
+    if wd == 0:
+        prompts.append(PROMPTS["monday"][0])
+    elif wd == 4:
+        prompts.append(PROMPTS["friday"][seed % 2])
+    elif wd >= 5:
+        prompts.append(PROMPTS["weekend"][seed % 2])
+    context = None
+    week = load(a.week) if a.week else {}
+    todays = [t for t in week.get("tasks") or [] if t.get("day") == today.isoformat()]
+    if todays:
+        open_ = [t for t in todays if not t.get("done")]
+        if open_:
+            context = f"Today's plan still has \"{open_[0].get('text')}\". What's the first 10 minutes of it?" if wd < 5 else None
+        else:
+            context = "You finished everything planned today. What made that work?"
+    if a.habits:
+        missed = [r for r in (habit_status(h, today) for h in as_list(load(a.habits)) if h.get("name")) if r.get("flag", "").startswith("don't miss")]
+        if missed:
+            context = f"{missed[0]['name']} slipped yesterday. What got in the way, and what's the tiny version for today?"
+    if context:
+        prompts.append(context)
+    pool = PROMPTS["morning" if a.when == "morning" else "reflect"]
+    for k in range(len(pool)):
+        if len(prompts) >= 3:
+            break
+        q = pool[(seed + k * 3) % len(pool)] if len(pool) % 3 else pool[(seed + k) % len(pool)]
+        if q not in prompts:
+            prompts.append(q)
+    print(json.dumps({"date": today.isoformat(), "prompts": prompts[:3],
+                      "also_ask": "Mood and energy, 1 to 5 (optional)"}, indent=2))
+
+
+def cmd_journal_stats(a):
+    today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
+    since = today - dt.timedelta(days=27)
+    entries = sorted((e for e in as_list(load(a.entries)) if e.get("date") and since.isoformat() <= str(e["date"])[:10] <= today.isoformat()),
+                     key=lambda e: e["date"])
+    dates = {dt.date.fromisoformat(str(e["date"])[:10]) for e in entries}
+    streak, d = 0, today if today in dates else today - dt.timedelta(days=1)
+    while d in dates:
+        streak += 1
+        d -= dt.timedelta(days=1)
+
+    def avg(xs):
+        xs = [float(x) for x in xs if isinstance(x, (int, float))]
+        return round(sum(xs) / len(xs), 1) if xs else None
+    by_week, by_day = {}, {}
+    for e in entries:
+        day = dt.date.fromisoformat(str(e["date"])[:10])
+        by_week.setdefault(iso_week(day), []).append(e)
+        by_day.setdefault(DAYS[day.weekday()], []).append(e)
+    weeks = [{"week": w, "entries": len(es), "mood": avg(e.get("mood") for e in es), "energy": avg(e.get("energy") for e in es)}
+             for w, es in sorted(by_week.items())]
+    days = {k: avg(e.get("mood") for e in v) for k, v in by_day.items() if avg(e.get("mood") for e in v) is not None}
+    low = sorted((e for e in entries if isinstance(e.get("mood"), (int, float)) and e["mood"] <= 2), key=lambda e: e["date"])[-3:]
+    print(json.dumps({"entries": len(entries), "of_days": 28, "streak": streak, "weeks": weeks,
+                      "mood_by_weekday": days,
+                      "lowest_weekday": min(days, key=days.get) if len(days) >= 3 else None,
+                      "low_days": [{"date": e["date"], "mood": e["mood"], "note": (e.get("answers") or [""])[0][:120]} for e in low]},
+                     indent=2))
+
+
 def ics_text(s):
     return str(s).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
@@ -292,10 +456,22 @@ def main():
     i.add_argument("week")
     i.add_argument("--start", default="07:00")
     i.add_argument("--out")
+    h = sub.add_parser("habits")
+    h.add_argument("habits")
+    h.add_argument("--today")
+    j = sub.add_parser("journal")
+    j.add_argument("--today")
+    j.add_argument("--week")
+    j.add_argument("--habits")
+    j.add_argument("--when", choices=["morning", "evening"], default="evening")
+    js = sub.add_parser("journal-stats")
+    js.add_argument("entries")
+    js.add_argument("--today")
     a = p.parse_args()
     try:
         {"new": cmd_new, "check": cmd_check, "review": cmd_review, "reflow": cmd_reflow,
-         "trends": cmd_trends, "ics": cmd_ics}[a.cmd](a)
+         "trends": cmd_trends, "ics": cmd_ics, "habits": cmd_habits, "journal": cmd_journal,
+         "journal-stats": cmd_journal_stats}[a.cmd](a)
     except (OSError, ValueError) as e:
         print(json.dumps({"error": str(e)}))
         sys.exit(1)

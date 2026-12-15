@@ -31,6 +31,8 @@ Fri (light: 30 min) - [ ] Read ch. 15–16 (30m)
 - **Day to day.** "What's on today?", "I did X", "move Thursday's task", and if the week slips, it re-flows what's left instead of piling it all on today.
 - **End-of-week review.** Numbers and wins first, three short questions, then unfinished tasks roll into next week. A task that has slipped twice gets a choice: shrink it, do it first, or drop it. Next week is sized from how this one went.
 - **Trends and calendar.** See completion across weeks, your 70%+ streak and goals that keep slipping, with next week sized for you; export the week's tasks as an .ics file for Google, Apple or Outlook calendars.
+- **Habit coach.** "Read every day", "run 3 times a week": tick them on the dashboard or tell Claude. It tracks streaks and your 4-week rate, says "don't miss twice" after a slip, shrinks a habit that isn't sticking to a 2-minute version tied to something you already do, and suggests levelling up when it's solid.
+- **Daily journal.** Three fresh prompts each day (Monday intentions, Friday wins, one about today's plan or a slipped habit), optional mood and energy, and a monthly view of your writing streak and mood by weekday.
 - **Works on every Claude plan.** Without artifacts the plan is a checklist you paste back; without code Claude does the sums by hand.
 
 ## Install

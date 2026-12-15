@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (2026-12-15)
+- **Habit coach**: habits (`habits/<id>`: per day or week, target, cue, tiny version, a log of dates). `week.py habits` gives this week vs target, streak, last-4-weeks rate, "don't miss twice" and can't-reach-target flags, and one coaching move: start smaller after two weak weeks, level up after three strong ones. The dashboard has a Habits panel with this week's dots and a Done today button.
+- **Daily journal**: `week.py journal` gives 3 prompts for the day (weekday theme, today's first open task or a slipped habit, and a rotating set; `--when morning` for intentions). Entries save to `journal/<date>` with optional mood and energy. `week.py journal-stats` shows the writing streak and mood by week and weekday for the review.
+- **Longer goals**: a weekly goal can point to a bigger one (`meta/settings.longGoals`); the review says what the week moved toward it.
+- New `references/coach.md`; the review mentions habits in one line. 2 new tests, 2 new evals.
+
 ## 1.1.0 (2026-12-10)
 - `week.py reflow`: moves overdue tasks onto today and later days within 70% capacity, and lists the ones with no room to shrink or drop.
 - `week.py trends`: completion % across weeks, the 70%+ streak, goals under half done two weeks running, and the size for next week.

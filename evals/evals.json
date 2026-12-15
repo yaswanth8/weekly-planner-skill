@@ -66,6 +66,33 @@
         "Names 'Learn SQL' as slipping and suggests shrinking or parking it",
         "Recommends planning about 25% less, roughly 5.5 to 6 hours"
       ]
+    },
+    {
+      "id": 7,
+      "name": "habit-coach",
+      "prompt": "I keep failing at running 3x a week. this month I ran on Nov 3, Nov 17 and Dec 1. today is Dec 3. help",
+      "files": [],
+      "expected_output": "Saves or reads a Run habit (per week, 3), reports 1 of 3 this week and a low 4-week rate without blame, suggests a smaller version tied to a cue (for example shoes on and a 10-minute walk-run after work), at most one question, and offers to track it.",
+      "assertions": [
+        "States this week's count (1 of 3) or the low recent rate from the dates given",
+        "Suggests making the habit smaller, not trying harder",
+        "Ties the habit to a cue or existing routine",
+        "Does not shame or lecture the user",
+        "Asks at most one question"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "journal-prompt",
+      "prompt": "give me tonight's journal prompts",
+      "files": [],
+      "expected_output": "Three short evening prompts in one message (one about today's wins or what drained energy), plus an optional mood and energy 1-5; no analysis; offers to save the entry.",
+      "assertions": [
+        "Gives exactly three prompts",
+        "Asks for mood and energy as optional",
+        "Does not answer the prompts for the user",
+        "Offers to save the entry or keep it"
+      ]
     }
   ]
 }
