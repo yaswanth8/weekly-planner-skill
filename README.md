@@ -1,6 +1,6 @@
 # Weekly planner: a Claude skill
 
-Version 1.1.0 · [Changelog](CHANGELOG.md)
+Version 1.3.0 · [Changelog](CHANGELOG.md)
 
 Tell Claude what you want to get done this week. It turns your goals into a realistic day-by-day checklist sized to the time you actually have, keeps it on a dashboard you can tick, and closes the week with a two-minute review that carries forward what's left.
 
@@ -26,6 +26,8 @@ Fri (light: 30 min) - [ ] Read ch. 15–16 (30m)
 10 tasks · 6 h 40 m planned of 9 h 30 m free. Friday is the buffer.
 ```
 
+- **"I have 25 minutes, what now?"** One task that fits the time and energy you have.
+- **Plans around your calendar.** Dinner on Wednesday means less planned on Wednesday.
 - **Realistic by design.** It plans only 70% of the time you say you have, keeps to 3 goals, cuts work into verb-first 15–90 minute tasks, puts at most 4 on a day and leaves one light day as a buffer.
 - **A dashboard you can tick.** On plans with artifacts, your week lives on a private **Weekly Planner** page: goals with progress bars, seven day cards, today highlighted. Tick, add or remove tasks there and Claude sees it.
 - **Day to day.** "What's on today?", "I did X", "move Thursday's task", and if the week slips, it re-flows what's left instead of piling it all on today.

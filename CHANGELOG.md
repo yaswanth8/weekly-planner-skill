@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 (2026-12-24)
+- **What now?** `week.py now --mins 25 --energy low` picks the one task that fits the time and energy you have, late and often-carried tasks first.
+- **Plans around your calendar**: `week.py busy` shrinks each day to the free time left between events and names days that are now too full.
+- Shorter instructions; new tests, 1 new eval; README version line corrected.
+
 ## 1.2.0 (2026-12-15)
 - **Habit coach**: habits (`habits/<id>`: per day or week, target, cue, tiny version, a log of dates). `week.py habits` gives this week vs target, streak, last-4-weeks rate, "don't miss twice" and can't-reach-target flags, and one coaching move: start smaller after two weak weeks, level up after three strong ones. The dashboard has a Habits panel with this week's dots and a Done today button.
 - **Daily journal**: `week.py journal` gives 3 prompts for the day (weekday theme, today's first open task or a slipped habit, and a rotating set; `--when morning` for intentions). Entries save to `journal/<date>` with optional mood and energy. `week.py journal-stats` shows the writing streak and mood by week and weekday for the review.

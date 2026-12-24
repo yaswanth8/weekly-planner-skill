@@ -1,23 +1,17 @@
 ---
 name: weekly-planner
-description: Turns the user's goals for the week into a realistic day-by-day checklist sized to the time they actually have, tracks what gets done on a private Weekly Planner dashboard, runs a short end-of-week review that rolls unfinished tasks into next week, coaches habits (streaks, targets, start smaller or level up) and gives daily journal prompts with mood tracking. Use whenever the user wants to plan their week, set weekly goals, make a weekly to-do list or schedule, check off or update this week's tasks, asks "what should I do today", "how's my week going", wants a weekly review or retro, wants to carry over what didn't get done, wants to build or track a habit ("run 3 times a week", "I read today"), or wants a journal prompt or to journal, even if they never say "weekly planner". Not for one-off reminders, calendar booking or long-term (quarterly, yearly) planning.
+description: Turns the user's goals for the week into a realistic day-by-day checklist sized to the time they really have (around calendar events), picks what to do in the next 25 minutes, tracks progress on a private Weekly Planner dashboard, runs a short end-of-week review that rolls unfinished tasks forward, coaches habits and gives daily journal prompts. Use whenever the user wants to plan their week, set weekly goals, make a weekly to-do list, check off or update this week's tasks, asks "what should I do today", "I have half an hour, what now" or "how's my week going", wants a weekly review or to carry over what didn't get done, wants to build or track a habit, or wants to journal, even if they never say "weekly planner". Not for one-off reminders, booking calendar events or long-term (quarterly, yearly) planning.
 ---
 
 # Weekly Planner
 
-Version: 1.2.0 · Source and updates: https://github.com/yaswanth8/weekly-planner-skill
+Version: 1.3.0 · Source and updates: https://github.com/yaswanth8/weekly-planner-skill
 
-Turn a few goals into a week the user can actually finish, keep the checklist where they can tick it, and close the week with a short review that carries forward what's left.
+Turn a few goals into a week the user can finish. Two rules:
+- **Realistic beats ambitious.** Fill at most 70% of the time they say they have.
+- **Ask little.** At most one round of questions; defaults are fine.
 
-Two rules shape everything:
-- **Realistic beats ambitious.** Fill at most 70% of the time they say they have: a finished plan builds momentum, an abandoned one teaches them planning doesn't work.
-- **Ask little.** At most one round of questions, only for what you can't infer. Defaults are fine.
-
-**Update check** (once per conversation, a few bytes): with code, run `python3 scripts/check_update.py`; without code, fetch `https://raw.githubusercontent.com/yaswanth8/weekly-planner-skill/main/weekly-planner/VERSION`. If it is higher than the Version line above, end your reply with one line: "A newer Weekly Planner (vX.Y.Z) is out: download https://github.com/yaswanth8/weekly-planner-skill/raw/main/dist/weekly-planner.zip and re-upload it in Customize → Skills." If the check fails, say nothing about it.
-
-## Quick start
-
-`/weekly-planner <goals>`: treat the text as this week's goals, ask only what section 2 allows, build the plan (section 3), save it (section 4).
+**Update check** (once per conversation): run `python3 scripts/check_update.py`, or without code fetch `https://raw.githubusercontent.com/yaswanth8/weekly-planner-skill/main/weekly-planner/VERSION`. If newer than the Version line, end with: "A newer Weekly Planner (vX.Y.Z) is out: download https://github.com/yaswanth8/weekly-planner-skill/raw/main/dist/weekly-planner.zip and upload it again in Customize → Skills." Otherwise say nothing.
 
 ## 1. What do they want?
 
@@ -33,17 +27,17 @@ Which week: from Monday to Sunday. Planning on Friday to Sunday means next week 
 
 ## 2. Ask only if you must
 
-One message, at most two questions (AskUserQuestion when it exists), skipping any the request already answers:
+One message, at most two questions, skipping any already answered:
 1. **How much time?** "About how many hours a day can you give these goals, and any days off?" Skip if they said it. If they don't answer, assume 1.5 hours on weekdays, 2 on Saturday, Sunday off, and say so in one line.
 2. **What does done look like?** Only for a goal too vague to cut into tasks ("get fit", "work on my startup"). Offer a concrete reading: "For 'get fit', is it three 30-minute runs?"
 
-More than 3 goals: ask them to pick the top 3 for this week and park the rest in a "Later" list. Never ask about tools, formats or reminders.
+More than 3 goals: ask for the top 3 and park the rest in "Later". Never ask about tools, formats or reminders.
 
 ## 3. Build the plan
 
 Read `references/planning.md` for the sizing rules and examples before the first plan in a conversation. The short version:
 
-1. **Capacity**: minutes per day for these goals, then plan to **70%** of it. A day with 0 minutes gets nothing.
+1. **Capacity**: minutes per day for these goals, then plan to **70%** of it. A day with 0 minutes gets nothing. With a calendar connected, or events they paste, save them in the user's local time as `events.json` and run `python3 scripts/week.py busy week.json events.json --window 18:00-22:00`: it shrinks each day to the free time left. Read the calendar only; never add or move events.
 2. **Cut each goal into tasks** of 15–90 minutes, each starting with a verb and small enough that "done" is obvious ("Draft the 3 hero lines", not "Work on website"). Give each a minute estimate.
 3. **Place them**: the first task of each goal early in the week and small, to start momentum; hard or deep work earlier in the day list and earlier in the week; at most 4 tasks a day; keep one day light as a buffer (Friday by default); recurring habits ("run 3x") spread with a rest day between.
 4. **Check it**: with code, write the plan JSON (shape in section 4) and run `python3 scripts/week.py check plan.json`. Fix every `over` day and every `warn` before showing it. Without code, add up each day's minutes by hand against 70% of capacity.
@@ -64,9 +58,7 @@ End with one line: "Want changes, or shall I save it?" unless they already asked
 
 ## 4. Save the plan
 
-Pick the richest option the session has, quietly:
-
-**A. Dashboard** (Claude with artifacts that can save data): one **Weekly Planner** artifact holds every week. Find it first (Artifact tool `action: "list"`, title "Weekly Planner"); if none, publish `assets/weekly-planner.html` unchanged with `capabilities: {"db": {}, "user": {}}` and icon `calendar`. Write the week with the ArtifactData tool to `weeks/<ISO week>`, e.g. `weeks/2026-W49`:
+**A. Dashboard** (artifacts that can save data): find **Weekly Planner** (list by title); if none, publish `assets/weekly-planner.html` unchanged with `capabilities: {"db": {}, "user": {}}` and icon `calendar`. Write the week to `weeks/<ISO week>`, e.g. `weeks/2026-W49`:
 
 ```json
 {"week": "2026-W49", "start": "2026-11-30", "end": "2026-12-06", "status": "active",
@@ -76,7 +68,7 @@ Pick the richest option the session has, quietly:
  "later": ["Learn Rust"], "review": null, "updated": "2026-11-29T18:00:00Z"}
 ```
 
-With code, `python3 scripts/week.py new --start 2026-11-30` prints an empty week with dates and default capacity to fill in. Task ids are unique within the week; `rolled` counts how many weeks a task has been carried; mark repeated habit instances (each run of "run 3x") `"recurring": true` so a missed one is not carried over. Settings live in `meta/settings`: `{"capacity": {"mon": 90, ...}, "tz": "America/New_York", "start": "18:00"}`; save what the user told you there so next week needs no question. Tell the user the dashboard link in one line: they can tick tasks there and you will see it.
+With code, `python3 scripts/week.py new --start 2026-11-30` prints an empty week with dates and default capacity to fill in. Task ids are unique within the week; `rolled` counts how many weeks a task has been carried; mark repeated habit instances (each run of "run 3x") `"recurring": true` so a missed one is not carried over. Settings live in `meta/settings`: `{"capacity": {"mon": 90, ...}, "tz": "America/New_York", "start": "18:00"}`; save what the user told you there so next week needs no question. Give the dashboard link in one line: they can tick tasks there.
 
 **B. No dashboard**: the plan message itself is the checklist. Add one line: "Paste this back any time and tell me what's done, and I'll update it." On the next message, parse the ticks they send.
 
@@ -84,32 +76,33 @@ With code, `python3 scripts/week.py new --start 2026-11-30` prints an empty week
 
 ## 5. Day to day
 
-Load the current week (`ArtifactData get weeks/<ISO week>`, or the pasted list).
+Load the current week (`weeks/<ISO week>`, or the pasted list).
 
 - **"What's on today?"**: today's unchecked tasks, then any overdue unchecked ones from earlier days (at most 3, oldest first) with "move to today?". Nothing more.
+- **"I have 25 minutes"**, "I'm tired, what can I do?": `python3 scripts/week.py now week.json --mins 25 [--energy low|high]` picks one task that fits, with a runner-up. Give the one, not a list.
 - **"I did X"**: match it to a task (by meaning, not exact words), set `done: true` and `doneAt`, and reply with one encouraging line plus what's next. If it matches nothing, add it as a done task under its goal: unplanned wins count.
-- **Behind schedule**: when two or more past days have unchecked tasks, offer to **re-flow** the rest of the week. With code, `python3 scripts/week.py reflow week.json --today YYYY-MM-DD` moves overdue tasks onto today and later days within 70% capacity and lists `no_room` tasks; offer to shrink or drop those. Without code, do the same by hand. Never silently pile them onto today.
+- **Behind schedule**: when two or more past days have unchecked tasks, offer to **re-flow** the rest of the week. With code, `python3 scripts/week.py reflow week.json --today YYYY-MM-DD` moves overdue tasks onto today and later days within 70% capacity and lists `no_room` tasks; offer to shrink or drop those. Never silently pile them onto today.
 - **Add / move / drop**: `update` the whole `tasks` array, confirm in one line, and re-run `week.py check` if you can.
 - **"How's my week going?"**: one line: done / total tasks, per goal progress, and the single next most useful task.
 
-Write back with `ArtifactData update` right after reading (the user may be ticking on the dashboard).
+Write back right after reading (the user may be ticking on the dashboard).
 
 ## 6. End-of-week review
 
-Short and kind, about 2 minutes for the user. Read `references/review.md` for the questions and rollover rules. In brief:
+Short and kind. Read `references/review.md`. In brief:
 
 1. **Numbers**: with code, `python3 scripts/week.py review week.json` (done %, per goal, per day, unfinished list, rollover advice). Lead with what got done.
-2. **Three questions**, in one message: what went well, what got in the way, one thing to change next week. Skip any they already answered. If they don't want to reflect, skip to 3.
+2. **Three questions**, in one message: what went well, what got in the way, one thing to change next week. Skip any already answered, or all if they don't want to reflect.
 3. **Rollover**: unfinished tasks move to next week with `rolled + 1`. A task that has already rolled twice gets a choice instead: shrink it, schedule it first thing Monday, or drop it. Don't roll a task whose goal they've dropped.
 4. **Save** the review on the week (`review: {done, total, pct, went_well, got_in_way, change, rolled: [...ids], at}`, `status: "reviewed"`) and go straight into planning next week (section 3), with rolled tasks placed first and the "change" applied (e.g. less capacity if they over-planned).
 
 If completion was under 50%, the next plan is smaller: cut planned minutes by a quarter. Over 90% two weeks running: they may add a goal or 10% more time.
 
-**Trends** (with 2+ saved weeks, or when they ask "how have my weeks been"): `python3 scripts/week.py trends weeks/*.json` gives completion % per week, the streak of 70%+ weeks, goals under half done two weeks or more (ask once: shrink it or park it in Later), and `next_week_mins` to size the next plan. Mention the streak in one line when it is 2 or more.
+**Trends** (with 2+ saved weeks, or when they ask "how have my weeks been"): `python3 scripts/week.py trends weeks/*.json` gives completion % per week, the streak of 70%+ weeks, goals under half done two weeks or more (ask once: shrink it or park it in Later), and `next_week_mins` to size the next plan.
 
 ## 7. Calendar
 
-When they want the tasks in their calendar: `python3 scripts/week.py ics week.json --start 18:00 --out week.ics` writes each unchecked, placed task as an event, back to back from their usual start time (ask once, save as `start` in `meta/settings`). Attach the file and say it imports into Google, Apple or Outlook calendars. Re-export after a re-flow.
+When they want the tasks in their calendar: `python3 scripts/week.py ics week.json --start 18:00 --out week.ics` writes each unchecked, placed task as an event, back to back from their usual start time (ask once, save as `start` in `meta/settings`). Attach the file; re-export after a re-flow.
 
 ## 8. Habits and journal
 
@@ -125,6 +118,4 @@ Read `references/coach.md` first. In short:
 | `references/review.md` | end-of-week review |
 | `references/scheduling.md` | setting up weekly nudges |
 | `references/coach.md` | habits, longer goals, journal prompts |
-| `scripts/week.py` | `new`, `check`, `review`, `reflow`, `trends`, `ics`, `habits`, `journal`, `journal-stats` |
-| `scripts/check_update.py` | once-per-chat update check |
-| `assets/weekly-planner.html` | first dashboard publish |
+| `scripts/week.py` | `new`, `check`, `busy`, `now`, `review`, `reflow`, `trends`, `ics`, `habits`, `journal`, `journal-stats` |
