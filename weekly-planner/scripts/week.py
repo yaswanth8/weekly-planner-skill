@@ -30,6 +30,13 @@ Usage:
   python3 week.py journal-stats entries.json [--today 2026-12-06]
       Entries ({"date", "mood" 1-5, "energy" 1-5, "answers": [...]}) over the last 4 weeks: writing streak,
       mood and energy by week and by weekday, and the lowest-mood days.
+  python3 week.py now week.json --mins 25 [--energy low|high] [--today 2026-12-02]
+      What to do with the time on hand: the best open task that fits, a runner-up, and, when nothing
+      fits, the shortest one to start. Overdue and often-carried tasks come first; low energy prefers short ones.
+  python3 week.py busy week.json events.json [--window 18:00-22:00] [--today 2026-12-02]
+      Shrinks each day's capacity to the free time left around calendar events
+      ([{"start": "2026-12-02T18:30", "end": "2026-12-02T20:00", "title": "..."}] in the user's local time)
+      inside --window. Prints the new capacity, what was lost, and days that are now over the 70% limit.
 
 All output is JSON on stdout. Standard library only.
 """
@@ -209,6 +216,76 @@ def cmd_reflow(a):
     print(json.dumps({"today": today, "moved": moved, "no_room": no_room,
                       "days": {d: {"planned": load_[d], "limit": int(capacity[d] * a.ratio)} for d in future},
                       "tasks": tasks}, indent=2))
+
+
+def cmd_now(a):
+    week = load(a.week)
+    today = a.today or dt.date.today().isoformat()
+    titles = {g.get("id"): g.get("title") for g in week.get("goals") or []}
+    behind = {}
+    for t in week.get("tasks") or []:
+        b = behind.setdefault(t.get("goal"), [0, 0])
+        b[0] += bool(t.get("done"))
+        b[1] += 1
+    open_ = [t for t in week.get("tasks") or [] if not t.get("done") and t.get("day")]
+
+    def score(t):
+        late = 0 if t["day"] < today else 1 if t["day"] == today else 2
+        mins = t.get("mins") or 30
+        size = mins if a.energy == "low" else -mins
+        done, total = behind[t.get("goal")]
+        return (late, -int(t.get("rolled") or 0), size if a.energy else 0, done / total, -mins)
+
+    def row(t):
+        why = "from " + t["day"] if t["day"] < today else "planned for today" if t["day"] == today else "gets ahead of " + t["day"]
+        if int(t.get("rolled") or 0):
+            why += f", carried over {t['rolled']} time" + ("s" if t["rolled"] != 1 else "")
+        return {"id": t.get("id"), "text": t.get("text"), "mins": t.get("mins"), "goal": titles.get(t.get("goal")), "why": why}
+
+    fits = sorted((t for t in open_ if (t.get("mins") or 30) <= a.mins), key=score)
+    out = {"today": today, "mins": a.mins, "do": row(fits[0]) if fits else None, "or": row(fits[1]) if len(fits) > 1 else None}
+    if not fits and open_:
+        t = min(open_, key=lambda t: (t.get("mins") or 30, t["day"]))
+        out["start"] = {**row(t), "note": f"needs {t.get('mins') or 30} min: do the first {a.mins} and leave a note on where you stopped"}
+    if not open_:
+        out["note"] = "Everything placed this week is done."
+    print(json.dumps(out, indent=2))
+
+
+def cmd_busy(a):
+    week = load(a.week)
+    today = a.today or min(week.get("capacity") or {"": 0})
+    lo, hi = (dt.time.fromisoformat(x.strip()) for x in a.window.split("-"))
+    capacity, days = dict(week.get("capacity") or {}), {}
+    spans = []
+    for e in as_list(load(a.events)):
+        s, f = str(e.get("start") or ""), str(e.get("end") or "")
+        if len(s) == 10:  # all-day events (birthdays, holidays) don't block time by themselves
+            continue
+        # wall-clock time as given: events are expected in the user's own zone
+        spans.append((dt.datetime.fromisoformat(s[:16]), dt.datetime.fromisoformat(f[:16]), e.get("title") or "busy"))
+    planned = {}
+    for t in week.get("tasks") or []:
+        if not t.get("done"):
+            planned[t.get("day")] = planned.get(t.get("day"), 0) + (t.get("mins") or 0)
+    for day in sorted(capacity):
+        if day < today or not capacity[day]:
+            continue
+        base = dt.date.fromisoformat(day)
+        a0, b0 = dt.datetime.combine(base, lo), dt.datetime.combine(base, hi)
+        hits = sorted((max(s, a0), min(f, b0), n) for s, f, n in spans if s < b0 and f > a0)
+        free, at = 0, a0
+        for s, f, _ in hits:
+            free += max(0, (s - at).total_seconds() / 60)
+            at = max(at, f)
+        free = int(free + max(0, (b0 - at).total_seconds() / 60))
+        new = min(int(capacity[day]), free)
+        limit = int(new * a.ratio)
+        if hits or new != capacity[day]:
+            days[day] = {"was": capacity[day], "now": new, "events": [n for _, _, n in hits], "planned": planned.get(day, 0), "over": planned.get(day, 0) > limit}
+        capacity[day] = new
+    print(json.dumps({"capacity": capacity, "days": days, "lost": sum(d["was"] - d["now"] for d in days.values()),
+                      "over_days": [d for d, v in days.items() if v["over"]]}, indent=2))
 
 
 def cmd_trends(a):
@@ -467,9 +544,20 @@ def main():
     js = sub.add_parser("journal-stats")
     js.add_argument("entries")
     js.add_argument("--today")
+    nw = sub.add_parser("now")
+    nw.add_argument("week")
+    nw.add_argument("--mins", type=int, default=30)
+    nw.add_argument("--energy", choices=["low", "high"])
+    nw.add_argument("--today")
+    b = sub.add_parser("busy")
+    b.add_argument("week")
+    b.add_argument("events")
+    b.add_argument("--window", default="18:00-22:00")
+    b.add_argument("--today")
+    b.add_argument("--ratio", type=float, default=0.7)
     a = p.parse_args()
     try:
-        {"new": cmd_new, "check": cmd_check, "review": cmd_review, "reflow": cmd_reflow,
+        {"now": cmd_now, "busy": cmd_busy, "new": cmd_new, "check": cmd_check, "review": cmd_review, "reflow": cmd_reflow,
          "trends": cmd_trends, "ics": cmd_ics, "habits": cmd_habits, "journal": cmd_journal,
          "journal-stats": cmd_journal_stats}[a.cmd](a)
     except (OSError, ValueError) as e:

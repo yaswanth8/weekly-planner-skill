@@ -93,6 +93,19 @@
         "Does not answer the prompts for the user",
         "Offers to save the entry or keep it"
       ]
+    },
+    {
+      "id": 9,
+      "name": "what-now",
+      "prompt": "I have 25 minutes and I'm tired. what should I do from my plan? Plan: Wed - [ ] Draft the hero section (60m), [ ] Read ch. 4 (20m), Thu - [ ] Email 2 clients (15m)",
+      "files": [],
+      "expected_output": "Picks one task that fits 25 minutes, most likely the reading, with at most one alternative.",
+      "assertions": [
+        "Recommends exactly one main task",
+        "The task fits in 25 minutes",
+        "Offers at most one alternative",
+        "Does not suggest the 60-minute draft as the main pick"
+      ]
     }
   ]
 }

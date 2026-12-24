@@ -123,6 +123,29 @@ class HabitsJournalTest(unittest.TestCase):
         self.assertEqual(st["lowest_weekday"], "wed")
         self.assertEqual(st["low_days"][0]["date"], "2026-12-02")
 
+    def test_now_picks_what_fits(self):
+        week = {"capacity": CAP, "goals": [{"id": "g1", "title": "Site"}], "tasks": [
+            {"id": "a", "goal": "g1", "day": "2026-12-02", "text": "Write copy", "mins": 45, "done": False},
+            {"id": "b", "goal": "g1", "day": "2026-12-01", "text": "Pick photos", "mins": 20, "done": False, "rolled": 1},
+            {"id": "c", "goal": "g1", "day": "2026-12-04", "text": "Send draft", "mins": 15, "done": False}]}
+        p = write(self.d, "w.json", week)
+        r = json.loads(run("now", p, "--mins", "25", "--today", "2026-12-02"))
+        self.assertEqual((r["do"]["id"], r["or"]["id"]), ("b", "c"))
+        self.assertIn("carried over 1 time", r["do"]["why"])
+        r = json.loads(run("now", p, "--mins", "10", "--today", "2026-12-02"))
+        self.assertIsNone(r["do"])
+        self.assertEqual(r["start"]["id"], "c")
+
+    def test_busy_shrinks_capacity(self):
+        week = {"capacity": CAP, "goals": [], "tasks": [{"id": "a", "day": "2026-12-02", "text": "Write copy", "mins": 60, "done": False}]}
+        events = [{"start": "2026-12-02T18:30:00-05:00", "end": "2026-12-02T21:00:00-05:00", "title": "Dinner"},
+                  {"start": "2026-12-02T20:00", "end": "2026-12-02T21:30", "title": "Call"},
+                  {"start": "2026-12-03", "end": "2026-12-04", "title": "Birthday"},
+                  {"start": "2026-12-04T09:00", "end": "2026-12-04T10:00", "title": "Standup"}]
+        r = json.loads(run("busy", write(self.d, "w.json", week), write(self.d, "e.json", events)))
+        self.assertEqual((r["capacity"]["2026-12-02"], r["capacity"]["2026-12-03"], r["capacity"]["2026-12-04"]), (60, 90, 90))
+        self.assertEqual((r["over_days"], r["lost"]), (["2026-12-02"], 30))
+
 
 if __name__ == "__main__":
     unittest.main()
