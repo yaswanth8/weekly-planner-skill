@@ -18,8 +18,13 @@ Usage:
   python3 week.py trends w1.json w2.json ... 
       Completion % per week, average, streak of weeks at 70%+, goals that keep slipping, and the
       size to plan next week (planned minutes x 0.75 under 50%, x 1.1 after two weeks over 90%).
-  python3 week.py ics week.json [--start 07:00] [--out week.ics]
-      Calendar file: each placed, unchecked task as an event that day, back to back from --start.
+  python3 week.py place week.json [--today 2026-12-02] [--ratio 0.7] [--no-buffer]
+      Puts every open task without a "day" on one, within the limits: tasks with a "due" date first and never
+      after it, carried-over ones next, recurring ones with a rest day between, the biggest of the rest next, Friday light.
+      Prints the new tasks array, "placed" and "no_room".
+  python3 week.py ics week.json [--start 07:00] [--events events.json] [--out week.ics]
+      Calendar file: each placed, unchecked task as an event that day, back to back from --start,
+      stepping around the calendar events in --events.
   python3 week.py habits habits.json [--today 2026-12-02]
       Habit coach: per habit this week's count vs target, streak, last-4-weeks rate, "don't miss twice"
       and at-risk flags, and a coaching move (start smaller, keep going, level up).
@@ -49,7 +54,7 @@ import sys
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DEFAULT_CAPACITY = {"mon": 90, "tue": 90, "wed": 90, "thu": 90, "fri": 90, "sat": 120, "sun": 0}
 MAX_TASK, MIN_TASK, MAX_PER_DAY = 90, 15, 4
-VAGUE = ("work on", "continue", "keep going", "deal with", "look into", "stuff", "misc", "things")
+VAGUE = re.compile(r"\b(work on|continue|keep going|deal with|look into|stuff|misc|things)\b", re.I)
 
 
 def load(path):
@@ -114,7 +119,7 @@ def cmd_check(a):
         ids.add(tid)
         if not text:
             warnings.append(f"{tid}: no text")
-        elif any(v in text.lower() for v in VAGUE) or len(text.split()) < 2:
+        elif VAGUE.search(text) or len(text.split()) < 2:
             warnings.append(f"{tid}: vague, make it a concrete verb-first step: \"{text}\"")
         if not isinstance(mins, (int, float)) or mins <= 0:
             warnings.append(f"{tid}: no minute estimate")
@@ -128,6 +133,8 @@ def cmd_check(a):
         if day not in days:
             warnings.append(f"{tid}: day {day} is outside this week")
             continue
+        if t.get("due") and not t.get("done") and day > str(t["due"])[:10]:
+            warnings.append(f"{tid}: on {day}, after its {t['due']} deadline")
         if not t.get("done"):
             days[day]["planned"] += mins
         days[day]["count"] += 1
@@ -191,6 +198,49 @@ def cmd_review(a):
                       "advice": advice}, indent=2))
 
 
+def cmd_place(a):
+    """Put every open task without a day onto one: deadlines, carried-over ones, repeats, then the biggest first."""
+    week = load(a.week)
+    capacity = week.get("capacity") or {}
+    today = a.today or (min(capacity) if capacity else "")
+    tasks = [dict(t) for t in week.get("tasks") or []]
+    days = [d for d in sorted(capacity) if d >= today and capacity[d] > 0]
+    limit = {d: int(capacity[d] * a.ratio) for d in days}
+    if len(days) >= 4 and not a.no_buffer:  # keep one lighter day: Friday, or the last one
+        light = next((d for d in days if dt.date.fromisoformat(d).weekday() == 4), days[-1])
+        limit[light] //= 2
+    used = {d: sum(t.get("mins") or 0 for t in tasks if t.get("day") == d and not t.get("done")) for d in days}
+    count = {d: sum(1 for t in tasks if t.get("day") == d) for d in days}
+    todo = [t for t in tasks if not t.get("done") and not t.get("day")]
+    todo.sort(key=lambda t: (str(t.get("due") or "9999")[:10], -int(t.get("rolled") or 0), not t.get("recurring"), -(t.get("mins") or 0)))
+    habit_days, placed, no_room = {}, [], []
+    for t in tasks:
+        if t.get("recurring") and t.get("day"):
+            habit_days.setdefault(t.get("text"), []).append(t["day"])
+    for t in todo:
+        mins, due = t.get("mins") or 0, str(t.get("due") or "9999")[:10]
+        room = lambda cap: [d for d in days if d <= due and used[d] + mins <= cap(d) and count[d] < MAX_PER_DAY]
+        fits = room(limit.get) or room(lambda d: int(capacity[d] * a.ratio))  # use the light day only when nothing else fits
+        if t.get("recurring"):
+            taken = habit_days.setdefault(t.get("text"), [])
+            gap = lambda d: min((abs((dt.date.fromisoformat(d) - dt.date.fromisoformat(x)).days) for x in taken), default=9)
+            fits = [d for d in fits if gap(d) >= 2] or [d for d in fits if gap(d) == 1]
+        if not fits:
+            no_room.append({"id": t.get("id"), "text": t.get("text"), "mins": mins, "due": t.get("due"),
+                            "action": "shrink it, free up time" + (", or move the deadline" if t.get("due") else ", or park it in later")})
+            continue
+        # urgent and carried tasks go as early as they fit; the rest to the emptiest day
+        spot = fits[0] if t.get("due") or t.get("rolled") or t.get("recurring") else min(fits, key=lambda d: (used[d] / limit[d], d))
+        t["day"] = spot
+        used[spot] += mins
+        count[spot] += 1
+        if t.get("recurring"):
+            habit_days[t.get("text")].append(spot)
+        placed.append({"id": t.get("id"), "day": spot})
+    print(json.dumps({"placed": placed, "no_room": no_room, "days": {d: {"planned": used[d], "limit": limit[d]} for d in days},
+                      "tasks": tasks}, indent=2))
+
+
 def cmd_reflow(a):
     week = load(a.week)
     today = a.today or dt.date.today().isoformat()
@@ -200,11 +250,12 @@ def cmd_reflow(a):
     load_ = {d: sum(t.get("mins") or 0 for t in tasks if t.get("day") == d and not t.get("done")) for d in future}
     count = {d: sum(1 for t in tasks if t.get("day") == d) for d in future}
     late = [t for t in tasks if not t.get("done") and t.get("day") and t["day"] < today]
-    late.sort(key=lambda t: (t["day"], t.get("mins") or 0))
+    late.sort(key=lambda t: (str(t.get("due") or "9999")[:10], t["day"], t.get("mins") or 0))
     moved, no_room = [], []
     for t in late:
         mins = t.get("mins") or 0
-        spot = next((d for d in future if load_[d] + mins <= int(capacity[d] * a.ratio) and count[d] < MAX_PER_DAY), None)
+        due = str(t.get("due") or "9999")[:10]
+        spot = next((d for d in future if (d <= due or due < today) and load_[d] + mins <= int(capacity[d] * a.ratio) and count[d] < MAX_PER_DAY), None)
         if spot is None:
             no_room.append({"id": t.get("id"), "text": t.get("text"), "mins": mins,
                             "action": "shrink to 15-30 min or drop"})
@@ -227,17 +278,20 @@ def cmd_now(a):
         b = behind.setdefault(t.get("goal"), [0, 0])
         b[0] += bool(t.get("done"))
         b[1] += 1
-    open_ = [t for t in week.get("tasks") or [] if not t.get("done") and t.get("day")]
+    open_ = [{**t, "day": t.get("day") or "unplaced"} for t in week.get("tasks") or [] if not t.get("done")]
+    urgent = lambda t: bool(t.get("due")) and str(t["due"])[:10] <= (dt.date.fromisoformat(today) + dt.timedelta(days=1)).isoformat()
 
     def score(t):
-        late = 0 if t["day"] < today else 1 if t["day"] == today else 2
+        late = -1 if urgent(t) else 0 if t["day"] < today else 1 if t["day"] == today else 2
         mins = t.get("mins") or 30
         size = mins if a.energy == "low" else -mins
         done, total = behind[t.get("goal")]
         return (late, -int(t.get("rolled") or 0), size if a.energy else 0, done / total, -mins)
 
     def row(t):
-        why = "from " + t["day"] if t["day"] < today else "planned for today" if t["day"] == today else "gets ahead of " + t["day"]
+        why = "from " + t["day"] if t["day"] < today else "planned for today" if t["day"] == today else "not on a day yet" if t["day"] == "unplaced" else "gets ahead of " + t["day"]
+        if urgent(t):
+            why = f"due {t['due']}, " + why
         if int(t.get("rolled") or 0):
             why += f", carried over {t['rolled']} time" + ("s" if t["rolled"] != 1 else "")
         return {"id": t.get("id"), "text": t.get("text"), "mins": t.get("mins"), "goal": titles.get(t.get("goal")), "why": why}
@@ -252,6 +306,16 @@ def cmd_now(a):
     print(json.dumps(out, indent=2))
 
 
+def event_span(e):
+    """[(start, end, title)] in the wall-clock time given; all-day events (birthdays, holidays) don't block time."""
+    s, f = str(e.get("start") or ""), str(e.get("end") or "")
+    if len(s) <= 10:
+        return []
+    begin = dt.datetime.fromisoformat(s[:16])
+    end = dt.datetime.fromisoformat(f[:16]) if len(f) > 10 else begin + dt.timedelta(hours=1)
+    return [(begin, end, e.get("title") or "busy")]
+
+
 def cmd_busy(a):
     week = load(a.week)
     today = a.today or min(week.get("capacity") or {"": 0})
@@ -259,11 +323,7 @@ def cmd_busy(a):
     capacity, days = dict(week.get("capacity") or {}), {}
     spans = []
     for e in as_list(load(a.events)):
-        s, f = str(e.get("start") or ""), str(e.get("end") or "")
-        if len(s) == 10:  # all-day events (birthdays, holidays) don't block time by themselves
-            continue
-        # wall-clock time as given: events are expected in the user's own zone
-        spans.append((dt.datetime.fromisoformat(s[:16]), dt.datetime.fromisoformat(f[:16]), e.get("title") or "busy"))
+        spans += event_span(e)
     planned = {}
     for t in week.get("tasks") or []:
         if not t.get("done"):
@@ -487,13 +547,17 @@ def cmd_ics(a):
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     goals = {g.get("id"): g.get("title") for g in week.get("goals") or []}
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//weekly-planner-skill//EN", "CALSCALE:GREGORIAN"]
-    clock = {}
+    clock, busy = {}, sorted(x for e in as_list(load(a.events)) for x in event_span(e))
     for t in week.get("tasks") or []:
         if t.get("done") or not t.get("day"):
             continue
         day = dt.date.fromisoformat(t["day"])
         begin = clock.get(t["day"], dt.datetime.combine(day, dt.time(h, m)))
-        end = begin + dt.timedelta(minutes=int(t.get("mins") or 30))
+        need = dt.timedelta(minutes=int(t.get("mins") or 30))
+        for s, f, _ in busy:  # step past anything already in the calendar
+            if s < begin + need and f > begin:
+                begin = f
+        end = begin + need
         clock[t["day"]] = end
         lines += ["BEGIN:VEVENT", f"UID:{week.get('week')}-{t.get('id')}@weekly-planner", f"DTSTAMP:{stamp}",
                   f"DTSTART:{begin:%Y%m%dT%H%M%S}", f"DTEND:{end:%Y%m%dT%H%M%S}",
@@ -533,6 +597,12 @@ def main():
     i.add_argument("week")
     i.add_argument("--start", default="07:00")
     i.add_argument("--out")
+    i.add_argument("--events")
+    pl = sub.add_parser("place")
+    pl.add_argument("week")
+    pl.add_argument("--today")
+    pl.add_argument("--ratio", type=float, default=0.7)
+    pl.add_argument("--no-buffer", action="store_true")
     h = sub.add_parser("habits")
     h.add_argument("habits")
     h.add_argument("--today")
@@ -557,7 +627,7 @@ def main():
     b.add_argument("--ratio", type=float, default=0.7)
     a = p.parse_args()
     try:
-        {"now": cmd_now, "busy": cmd_busy, "new": cmd_new, "check": cmd_check, "review": cmd_review, "reflow": cmd_reflow,
+        {"place": cmd_place, "now": cmd_now, "busy": cmd_busy, "new": cmd_new, "check": cmd_check, "review": cmd_review, "reflow": cmd_reflow,
          "trends": cmd_trends, "ics": cmd_ics, "habits": cmd_habits, "journal": cmd_journal,
          "journal-stats": cmd_journal_stats}[a.cmd](a)
     except (OSError, ValueError) as e:
