@@ -106,6 +106,19 @@
         "Offers at most one alternative",
         "Does not suggest the 60-minute draft as the main pick"
       ]
+    },
+    {
+      "id": 10,
+      "name": "deadline-and-repeats",
+      "prompt": "I have 90 min a day this week. run 3 times, send my W-9 by Tuesday, finish the pricing page (3h), sort receipts",
+      "expected_output": "Places the W-9 on Monday or Tuesday, spaces the runs, splits the pricing page, and keeps every day under its limit.",
+      "files": [],
+      "assertions": [
+        "W-9 is on Monday or Tuesday",
+        "No two runs on back-to-back days",
+        "No task is longer than 60 minutes",
+        "No day goes over the limit"
+      ]
     }
   ]
 }

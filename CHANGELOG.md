@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 (2026-12-31)
+- **Auto-place**: `place` puts tasks on days by itself: deadlines first, repeats with a rest day between, Friday light, nothing over the day's limit.
+- **Deadlines**: a task can carry `due`; it is never placed after it, and "what now?" brings it up in time.
+- **Calendar-aware export**: `ics --events` steps around what is already on your calendar.
+- **Fixed**: "Finish homework on fractions" was flagged as vague; a calendar event with no end time stopped the calendar check.
+- Shorter instructions; 4 back-test cases in `tests/test_backtest.py`, 1 new eval.
+
 ## 1.3.0 (2026-12-24)
 - **What now?** `week.py now --mins 25 --energy low` picks the one task that fits the time and energy you have, late and often-carried tasks first.
 - **Plans around your calendar**: `week.py busy` shrinks each day to the free time left between events and names days that are now too full.
